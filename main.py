@@ -70,8 +70,8 @@ def parse_args(config: dict[str, Any]) -> argparse.Namespace:
     common_parser.add_argument(
         "--max-tokens",
         type=int,
-        default=default_max_tokens,
-        help=f"최대 생성 토큰 수 (기본값: {default_max_tokens})",
+        default=None,
+        help=f"최대 생성 토큰 수 (기본값: {default_max_tokens}, --ronaldoize 시 {int(config.get('ronaldoize_max_tokens', 2048))})",
     )
     common_parser.add_argument(
         "--temperature",
@@ -83,6 +83,11 @@ def parse_args(config: dict[str, Any]) -> argparse.Namespace:
         "--safe-mode",
         action="store_true",
         help="전송 전 diff에서 API Key, 시크릿, 이메일 등 민감정보를 마스킹",
+    )
+    common_parser.add_argument(
+        "--ronaldoize",
+        action="store_true",
+        help="커밋 메시지/PR 본문 하단에 호날두식 '날두의 한마디' 섹션을 추가",
     )
 
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
@@ -105,7 +110,11 @@ def parse_args(config: dict[str, Any]) -> argparse.Namespace:
         default=None,
         help="최근 N개 커밋 범위(HEAD~N..HEAD)로 PR 초안 생성",
     )
-    return parser.parse_args()
+    args: argparse.Namespace = parser.parse_args()
+    if args.max_tokens is None:
+        ronaldoize_max_tokens: int = int(config.get("ronaldoize_max_tokens", 2048))
+        args.max_tokens = ronaldoize_max_tokens if args.ronaldoize else default_max_tokens
+    return args
 
 
 def handle_commit(
@@ -138,6 +147,7 @@ def handle_commit(
         temperature=args.temperature,
         git_status=git_status,
         git_diff=git_diff,
+        ronaldoize=args.ronaldoize,
     )
 
     print("[DONE] 커밋 메시지 생성 완료 (총 API 호출: 1회)\n")
@@ -198,6 +208,7 @@ def handle_pr(
         branch_name=branch_name,
         change_summary=change_summary,
         git_diff=git_diff,
+        ronaldoize=args.ronaldoize,
     )
 
     print("[DONE] PR 초안 생성 완료 (총 API 호출: 1회)\n")

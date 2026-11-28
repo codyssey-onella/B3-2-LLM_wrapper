@@ -69,7 +69,7 @@ python3 main.py pr --commits 3
 | 옵션 | 설명 | 기본값 (`config.json`) |
 | --- | --- | --- |
 | `--safe-mode` | 전송 전 diff에서 API Key, 시크릿, 이메일을 마스킹 | `False` |
-| `--model` | 호출할 LLM 모델 ID | `claude-haiku-4` |
+| `--model` | 호출할 LLM 모델 ID. claude-haiku-4; claude-sonnet-4; claude-opus-4-8 | `claude-haiku-4` |
 | `--temperature` | 생성 다양성(온도) 값 | `0.2` |
 | `--max-tokens` | 최대 출력 토큰 수 | `1024` |
 | `-h`, `--help` | 명령어 및 옵션 도움말 출력 | - |

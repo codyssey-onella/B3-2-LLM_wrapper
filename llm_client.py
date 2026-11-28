@@ -10,6 +10,7 @@ COMMIT_SUBJECT_RECOMMENDED_LEN: int = 50
 COMMIT_SUBJECT_MAX_LEN: int = 72
 PR_TITLE_MAX_LEN: int = 80
 PR_REQUIRED_SECTIONS: list[str] = ["Why", "What", "How to Test"]
+RONALDOIZE_SECTION_TITLE: str = "날두의 한마디"
 
 
 @dataclass(frozen=True)
@@ -46,11 +47,13 @@ def generate_commit_message(
     temperature: float,
     git_status: str,
     git_diff: str,
+    ronaldoize: bool = False,
 ) -> str:
     """Git 변경 사항으로 프롬프트를 구성해 LLM을 호출하고, 후처리된 커밋 메시지를 반환한다."""
     prompts: PromptPair = build_commit_prompts(
         git_status=git_status,
         git_diff=git_diff,
+        ronaldoize=ronaldoize,
     )
 
     print(
@@ -80,12 +83,14 @@ def generate_pr_draft(
     branch_name: str,
     change_summary: str,
     git_diff: str,
+    ronaldoize: bool = False,
 ) -> PrDraft:
     """Git 변경 사항으로 프롬프트를 구성해 LLM을 호출하고, 후처리된 PR 초안을 반환한다."""
     prompts: PromptPair = build_pr_prompts(
         branch_name=branch_name,
         change_summary=change_summary,
         git_diff=git_diff,
+        ronaldoize=ronaldoize,
     )
 
     print(
@@ -106,7 +111,11 @@ def generate_pr_draft(
     return postprocess_pr_draft(cleaned)
 
 
-def build_commit_prompts(git_status: str, git_diff: str) -> PromptPair:
+def build_commit_prompts(
+    git_status: str,
+    git_diff: str,
+    ronaldoize: bool = False,
+) -> PromptPair:
     """커밋 메시지 생성 규칙(system)과 Git 변경 컨텍스트(user) 프롬프트를 생성한다."""
     system_prompt: str = (
         "당신은 실무 경험이 풍부한 소프트웨어 엔지니어입니다. "
@@ -117,15 +126,23 @@ def build_commit_prompts(git_status: str, git_diff: str) -> PromptPair:
         "2. 제목 다음에는 빈 줄을 1줄 넣고, 본문에 변경된 파일/모듈과 핵심 변경 사항을 '- ' 불릿 2~4개로 요약하세요.\n"
         "3. 마크다운 코드 블록(```)이나 불필요한 부연 설명 없이 커밋 메시지 본문만 출력하세요."
     )
+    if ronaldoize:
+        system_prompt += f"\n\n{build_ronaldoize_instruction()}"
+
     diff_section: str = (
         git_diff
         if git_diff
         else "(추적 중인 파일의 diff 없음 - 신규 untracked 파일만 존재)"
     )
+    ronaldo_suffix: str = (
+        f" 그리고 맨 마지막에 '## {RONALDOIZE_SECTION_TITLE}' 섹션을 호날두 밈 말투(공백 제거)로 추가해줘."
+        if ronaldoize
+        else ""
+    )
     user_prompt: str = (
         f"[git status --short]\n{git_status}\n\n"
         f"[git diff HEAD]\n{diff_section}\n\n"
-        "위 변경 사항에 맞는 커밋 메시지를 작성해줘."
+        f"위 변경 사항에 맞는 커밋 메시지를 작성해줘.{ronaldo_suffix}"
     )
     return PromptPair(system=system_prompt, user=user_prompt)
 
@@ -134,6 +151,7 @@ def build_pr_prompts(
     branch_name: str,
     change_summary: str,
     git_diff: str,
+    ronaldoize: bool = False,
 ) -> PromptPair:
     """PR 제목/본문 생성 규칙(system)과 Git 변경 컨텍스트(user) 프롬프트를 생성한다."""
     system_prompt: str = (
@@ -148,18 +166,49 @@ def build_pr_prompts(
         "3. 각 섹션 아래에는 최소 1개 이상의 '- ' 불릿 항목을 작성하세요.\n"
         "4. 전체를 마크다운 코드 블록(```)으로 감싸지 말고 바로 PR 제목부터 출력하세요."
     )
+    if ronaldoize:
+        system_prompt += f"\n\n{build_ronaldoize_instruction()}"
+
     diff_section: str = (
         git_diff
         if git_diff
         else "(추적 중인 파일의 diff 없음 - 신규 untracked 파일만 존재)"
     )
+    ronaldo_suffix: str = (
+        f" 그리고 맨 마지막에 '## {RONALDOIZE_SECTION_TITLE}' 섹션을 호날두 밈 말투(공백 제거)로 추가해줘."
+        if ronaldoize
+        else ""
+    )
     user_prompt: str = (
         f"[현재 브랜치]\n{branch_name or '(detached HEAD)'}\n\n"
         f"[변경 요약]\n{change_summary}\n\n"
         f"[git diff]\n{diff_section}\n\n"
-        "위 변경 사항에 맞는 PR 제목과 본문(Why / What / How to Test)을 작성해줘."
+        f"위 변경 사항에 맞는 PR 제목과 본문(Why / What / How to Test)을 작성해줘.{ronaldo_suffix}"
     )
     return PromptPair(system=system_prompt, user=user_prompt)
+
+
+def build_ronaldoize_instruction() -> str:
+    """호날두 밈('[Web발신] 너는 나를 존중해야 한다') 기반 '날두의 한마디' 섹션 작성 지침을 반환한다."""
+    return (
+        f"[추가 섹션 규칙: ## {RONALDOIZE_SECTION_TITLE}]\n"
+        f"기존 출력의 맨 마지막에 빈 줄을 1줄 넣고, 반드시 '## {RONALDOIZE_SECTION_TITLE}' 섹션을 추가하세요.\n"
+        "이 섹션은 이번 코드 변경 사항을 크리스티아누 호날두의 '[Web발신] 너는 나를 존중해야 한다' 밈 말투로 자화자찬하며 설명합니다.\n"
+        "반드시 아래 규칙을 지키세요:\n"
+        "1. 첫 줄은 '[Web발신]'으로 시작하고, 그 다음 줄에 본문을 작성하세요.\n"
+        "2. 본문은 반드시 모든 띄어쓰기(공백)와 줄바꿈을 제거한 단일 문단(노스페이스)으로 빽빽하게 작성하세요.\n"
+        "3. 4단계 구조를 따르세요:\n"
+        "   - 도입: '너는[이번변경/기능]을존중해야한다'로 시작\n"
+        "   - 전개: 이번 변경의 압도적 스펙/기여를 '또한', '동시에'로 이어가며 자아도취\n"
+        "   - 위기: '은혜를모르는[리뷰어/비판자/레거시]은내가[단점]이라며깎아내리지만내가최고이고내가본질이라는사실은바뀌지않는다'\n"
+        "   - 결말: '내가[이번변경/선택]을한이유는[자격지심]이아니라[더원대한명분]을위한것이지단지[세속적이유]때문이아니다'\n"
+        "4. 레퍼런스 톤앤매너:\n"
+        "[Web발신]\n"
+        "너는나를존중해야한다나는발롱도르5개와수많은개인트로피를들어올렸으며2016유로에서포르투갈을이끌고우승을차지했고동시에A매치역대최다득점자이다"
+        "또한챔스역대최다득점자이자5번이나우승을차지한레알마드리드의상징이다은혜를모르는맨유보드진과팬들은내가맨유의골칫덩이라며쫓아냈지만"
+        "내가세계최고이고내가팀보다위대하다는사실은바뀌지않는다내가사우디에간이유는메시에대한자격지심이아니라유럽에서이룰수있는모든것을이루었기에"
+        "아시아를정복하기위해간것이지단지돈을위해서간것이아니다"
+    )
 
 
 def clean_llm_output(text: str) -> str:
