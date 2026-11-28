@@ -3,6 +3,6 @@
   "anthropic_version": "2023-06-01",
   "env_api_key_name": "PY_GIT_WRAPPER",
   "default_model": "claude-haiku-4",
-  "default_max_tokens": 256,
+  "default_max_tokens": 1024,
   "default_temperature": 0.2
 }
