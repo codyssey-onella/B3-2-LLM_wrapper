@@ -69,9 +69,10 @@ python3 main.py pr --commits 3
 | 옵션 | 설명 | 기본값 (`config.json`) |
 | --- | --- | --- |
 | `--safe-mode` | 전송 전 diff에서 API Key, 시크릿, 이메일을 마스킹 | `False` |
+| `--persona` | 커밋/PR 하단에 추가할 페르소나 섹션 (`ronaldo`, `joseon`) | `None` |
 | `--model` | 호출할 LLM 모델 ID. claude-haiku-4; claude-sonnet-4; claude-opus-4-8 | `claude-haiku-4` |
 | `--temperature` | 생성 다양성(온도) 값 | `0.2` |
-| `--max-tokens` | 최대 출력 토큰 수 | `1024` |
+| `--max-tokens` | 최대 출력 토큰 수 (페르소나 사용 시 자동 `2048`) | `1024` |
 | `-h`, `--help` | 명령어 및 옵션 도움말 출력 | - |
 
 ### 옵션 조합 예시
@@ -79,6 +80,14 @@ python3 main.py pr --commits 3
 ```bash
 python3 main.py commit --safe-mode --temperature 0.1
 python3 main.py pr --commits 2 --safe-mode --max-tokens 1024
+```
+
+### 페르소나 / 시연용 명령어
+
+```bash
+git reset --soft HEAD~1
+python3 main.py commit --persona ronaldo
+python3 main.py commit --persona joseon
 ```
 
 ---

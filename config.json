@@ -4,6 +4,6 @@
   "env_api_key_name": "PY_GIT_WRAPPER",
   "default_model": "claude-haiku-4",
   "default_max_tokens": 1024,
-  "ronaldoize_max_tokens": 2048,
+  "persona_max_tokens": 2048,
   "default_temperature": 0.2
 }

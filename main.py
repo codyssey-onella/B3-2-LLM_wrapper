@@ -14,7 +14,13 @@ from git_utils import (
     get_git_status,
     mask_sensitive_info,
 )
-from llm_client import PrDraft, generate_commit_message, generate_pr_draft, get_api_key
+from llm_client import (
+    PERSONA_NAMES,
+    PrDraft,
+    generate_commit_message,
+    generate_pr_draft,
+    get_api_key,
+)
 
 CONFIG_PATH: Path = Path(__file__).resolve().parent / "config.json"
 LOG_DIR: Path = Path(__file__).resolve().parent / "log"
@@ -60,6 +66,8 @@ def parse_args(config: dict[str, Any]) -> argparse.Namespace:
     default_max_tokens: int = int(config["default_max_tokens"])
     default_temperature: float = float(config["default_temperature"])
 
+    persona_max_tokens: int = int(config.get("persona_max_tokens", 2048))
+
     common_parser: argparse.ArgumentParser = argparse.ArgumentParser(add_help=False)
     common_parser.add_argument(
         "--model",
@@ -71,7 +79,7 @@ def parse_args(config: dict[str, Any]) -> argparse.Namespace:
         "--max-tokens",
         type=int,
         default=None,
-        help=f"최대 생성 토큰 수 (기본값: {default_max_tokens}, --ronaldoize 시 {int(config.get('ronaldoize_max_tokens', 2048))})",
+        help=f"최대 생성 토큰 수 (기본값: {default_max_tokens}, 페르소나 사용 시 {persona_max_tokens})",
     )
     common_parser.add_argument(
         "--temperature",
@@ -85,9 +93,16 @@ def parse_args(config: dict[str, Any]) -> argparse.Namespace:
         help="전송 전 diff에서 API Key, 시크릿, 이메일 등 민감정보를 마스킹",
     )
     common_parser.add_argument(
+        "--persona",
+        type=str,
+        choices=PERSONA_NAMES,
+        default=None,
+        help=f"커밋/PR 하단에 추가할 페르소나 섹션 ({', '.join(PERSONA_NAMES)})",
+    )
+    common_parser.add_argument(
         "--ronaldoize",
         action="store_true",
-        help="커밋 메시지/PR 본문 하단에 호날두식 '날두의 한마디' 섹션을 추가",
+        help="--persona ronaldo의 단축 옵션",
     )
 
     parser: argparse.ArgumentParser = argparse.ArgumentParser(
@@ -111,9 +126,10 @@ def parse_args(config: dict[str, Any]) -> argparse.Namespace:
         help="최근 N개 커밋 범위(HEAD~N..HEAD)로 PR 초안 생성",
     )
     args: argparse.Namespace = parser.parse_args()
+    if args.persona is None and args.ronaldoize:
+        args.persona = "ronaldo"
     if args.max_tokens is None:
-        ronaldoize_max_tokens: int = int(config.get("ronaldoize_max_tokens", 2048))
-        args.max_tokens = ronaldoize_max_tokens if args.ronaldoize else default_max_tokens
+        args.max_tokens = persona_max_tokens if args.persona else default_max_tokens
     return args
 
 
@@ -147,7 +163,7 @@ def handle_commit(
         temperature=args.temperature,
         git_status=git_status,
         git_diff=git_diff,
-        ronaldoize=args.ronaldoize,
+        persona=args.persona,
     )
 
     print("[DONE] 커밋 메시지 생성 완료 (총 API 호출: 1회)\n")
@@ -208,7 +224,7 @@ def handle_pr(
         branch_name=branch_name,
         change_summary=change_summary,
         git_diff=git_diff,
-        ronaldoize=args.ronaldoize,
+        persona=args.persona,
     )
 
     print("[DONE] PR 초안 생성 완료 (총 API 호출: 1회)\n")
