@@ -83,7 +83,7 @@ def run_git_command(git_args: list[str]) -> str:
     """git 서브프로세스를 실행해 표준 출력을 반환하며, 실패 시 에러 출력 후 종료한다."""
     try:
         result: subprocess.CompletedProcess[str] = subprocess.run(
-            ["git", *git_args],
+            ["git"] + git_args,
             capture_output=True,
             text=True,
             check=False,
@@ -96,7 +96,9 @@ def run_git_command(git_args: list[str]) -> str:
         sys.exit(1)
 
     if result.returncode != 0:
-        err_msg: str = result.stderr.strip() or result.stdout.strip()
+        err_msg: str = result.stderr.strip()
+        if not err_msg:
+            err_msg = result.stdout.strip()
         print(
             f"[ERROR] git {' '.join(git_args)} 실행 실패: {err_msg}",
             file=sys.stderr,

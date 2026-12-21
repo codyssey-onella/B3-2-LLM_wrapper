@@ -64,6 +64,21 @@ PERSONA_NAMES: list[str] = list(PERSONA_SPECS.keys())
 
 
 @dataclass(frozen=True)
+class AppConfig:
+    """config.json에서 로드한 애플리케이션 기본 설정."""
+
+    api_url: str
+    anthropic_version: str
+    env_api_key_name: str
+    default_model: str
+    persona_model: str
+    default_max_tokens: int
+    persona_max_tokens: int
+    default_temperature: float
+    persona_temperature: float
+
+
+@dataclass(frozen=True)
 class PromptPair:
     """LLM 호출에 사용할 system 프롬프트와 user 프롬프트 쌍."""
 
@@ -90,7 +105,7 @@ def get_api_key(env_name: str) -> str:
 
 
 def generate_commit_message(
-    config: dict[str, Any],
+    config: AppConfig,
     api_key: str,
     model: str,
     max_tokens: int,
@@ -111,8 +126,8 @@ def generate_commit_message(
         f"(model={model}, temperature={temperature}, max_tokens={max_tokens})"
     )
     raw_response: str = call_llm(
-        api_url=str(config["api_url"]),
-        anthropic_version=str(config["anthropic_version"]),
+        api_url=config.api_url,
+        anthropic_version=config.anthropic_version,
         api_key=api_key,
         model=model,
         max_tokens=max_tokens,
@@ -125,7 +140,7 @@ def generate_commit_message(
 
 
 def generate_pr_draft(
-    config: dict[str, Any],
+    config: AppConfig,
     api_key: str,
     model: str,
     max_tokens: int,
@@ -148,8 +163,8 @@ def generate_pr_draft(
         f"(model={model}, temperature={temperature}, max_tokens={max_tokens})"
     )
     raw_response: str = call_llm(
-        api_url=str(config["api_url"]),
-        anthropic_version=str(config["anthropic_version"]),
+        api_url=config.api_url,
+        anthropic_version=config.anthropic_version,
         api_key=api_key,
         model=model,
         max_tokens=max_tokens,
@@ -176,16 +191,20 @@ def build_commit_prompts(
         "2. 제목 다음에는 빈 줄을 1줄 넣고, 본문에 변경된 파일/모듈과 핵심 변경 사항을 '- ' 불릿 2~4개로 요약하세요.\n"
         "3. 마크다운 코드 블록(```)이나 불필요한 부연 설명 없이 커밋 메시지 본문만 출력하세요."
     )
-    persona_spec: PersonaSpec | None = PERSONA_SPECS.get(persona) if persona else None
+    persona_spec: PersonaSpec | None = None
+    if persona:
+        persona_spec = PERSONA_SPECS.get(persona)
     if persona_spec is not None:
         system_prompt += f"\n\n{persona_spec.instruction}"
 
-    diff_section: str = (
-        git_diff
-        if git_diff
-        else "(추적 중인 파일의 diff 없음 - 신규 untracked 파일만 존재)"
-    )
-    persona_suffix: str = persona_spec.user_suffix if persona_spec is not None else ""
+    diff_section: str = git_diff
+    if not diff_section:
+        diff_section = "(추적 중인 파일의 diff 없음 - 신규 untracked 파일만 존재)"
+
+    persona_suffix: str = ""
+    if persona_spec is not None:
+        persona_suffix = persona_spec.user_suffix
+
     user_prompt: str = (
         f"[git status --short]\n{git_status}\n\n"
         f"[git diff HEAD]\n{diff_section}\n\n"
@@ -213,18 +232,26 @@ def build_pr_prompts(
         "3. 각 섹션 아래에는 최소 1개 이상의 '- ' 불릿 항목을 작성하세요.\n"
         "4. 전체를 마크다운 코드 블록(```)으로 감싸지 말고 바로 PR 제목부터 출력하세요."
     )
-    persona_spec: PersonaSpec | None = PERSONA_SPECS.get(persona) if persona else None
+    persona_spec: PersonaSpec | None = None
+    if persona:
+        persona_spec = PERSONA_SPECS.get(persona)
     if persona_spec is not None:
         system_prompt += f"\n\n{persona_spec.instruction}"
 
-    diff_section: str = (
-        git_diff
-        if git_diff
-        else "(추적 중인 파일의 diff 없음 - 신규 untracked 파일만 존재)"
-    )
-    persona_suffix: str = persona_spec.user_suffix if persona_spec is not None else ""
+    diff_section: str = git_diff
+    if not diff_section:
+        diff_section = "(추적 중인 파일의 diff 없음 - 신규 untracked 파일만 존재)"
+
+    persona_suffix: str = ""
+    if persona_spec is not None:
+        persona_suffix = persona_spec.user_suffix
+
+    branch_label: str = branch_name
+    if not branch_label:
+        branch_label = "(detached HEAD)"
+
     user_prompt: str = (
-        f"[현재 브랜치]\n{branch_name or '(detached HEAD)'}\n\n"
+        f"[현재 브랜치]\n{branch_label}\n\n"
         f"[변경 요약]\n{change_summary}\n\n"
         f"[git diff]\n{diff_section}\n\n"
         f"위 변경 사항에 맞는 PR 제목과 본문(Why / What / How to Test)을 작성해줘.{persona_suffix}"
@@ -303,10 +330,11 @@ def warn_missing_pr_sections(body: str) -> None:
             print(f"[WARN] PR 본문에 필수 섹션 '## {required}'가 누락되었습니다.")
             continue
 
-        has_bullet: bool = any(
-            item.startswith("- ") or item.startswith("* ")
-            for item in sections[required]
-        )
+        has_bullet: bool = False
+        for item in sections[required]:
+            if item.startswith("- ") or item.startswith("* "):
+                has_bullet = True
+                break
         if not has_bullet:
             print(f"[WARN] PR 본문 '## {required}' 섹션에 불릿('- ') 항목이 없습니다.")
 
@@ -322,6 +350,19 @@ def call_llm(
     system_prompt: str | None = None,
 ) -> str:
     """Anthropic Messages 호환 REST API를 호출해 생성된 텍스트를 반환한다."""
+    # 요청 스펙 (Anthropic Messages API: POST /v1/messages)
+    # Headers:
+    #   x-api-key: <API_KEY>
+    #   anthropic-version: "2023-06-01"
+    #   content-type: "application/json"
+    # Body:
+    # {
+    #   "model": "claude-haiku-4",
+    #   "max_tokens": 1024,
+    #   "temperature": 0.1,
+    #   "system": "...",              # 선택
+    #   "messages": [{"role": "user", "content": "..."}]
+    # }
     payload: dict[str, Any] = {
         "model": model,
         "max_tokens": max_tokens,
@@ -343,11 +384,21 @@ def call_llm(
         method="POST",
     )
 
+    """서버에 연결 맺고 데이터를 받아오는 동안 30초 이상 응답이 없으면 Timeout. 데이터를 받으면 30초 타이머 초기화"""
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=30) as resp: 
             raw_body: str = resp.read().decode("utf-8")
             body: dict[str, Any] = json.loads(raw_body)
-
+            # 응답 JSON 스펙 (Anthropic Messages API)
+            # {
+            #   "id": "msg_...",
+            #   "type": "message",
+            #   "role": "assistant",
+            #   "model": "claude-haiku-4-5-20251001",
+            #   "content": [{"type": "text", "text": "..."}],
+            #   "stop_reason": "end_turn",
+            #   "usage": {"input_tokens": 13, "output_tokens": 5, ...}
+            # }
             content_blocks: list[dict[str, Any]] = body.get("content", [])
             if not content_blocks or "text" not in content_blocks[0]:
                 raise ValueError(f"예상치 못한 응답 형식: {raw_body}")
@@ -355,6 +406,9 @@ def call_llm(
     except urllib.error.HTTPError as e:
         error_detail: str = e.read().decode("utf-8", errors="replace")
         print(f"[ERROR] API 호출 실패 (HTTP {e.code}): {error_detail}", file=sys.stderr)
+        sys.exit(1)
+    except TimeoutError:
+        print("[ERROR] API 요청 시간이 초과되었습니다.", file=sys.stderr)
         sys.exit(1)
     except urllib.error.URLError as e:
         print(f"[ERROR] 네트워크 오류: {e.reason}", file=sys.stderr)

@@ -10,11 +10,18 @@ Git 작업 디렉토리의 변경 사항(`git status`, `git diff`)을 수집해 
 
 ```text
 .
-├── config.json    # API URL, 버전, 환경변수 이름, 기본 모델/파라미터 설정
-├── main.py        # CLI 진입점, 인자 파싱, commit/pr 흐름 제어, 실행 로그 로테이션
-├── git_utils.py   # Git 명령 실행(status/diff/branch/log) 및 --safe-mode 민감정보 마스킹
-├── llm_client.py  # Anthropic Messages 호환 REST API 호출, 프롬프트 구성, 출력 후처리
-└── log/           # 실행 이력 자동 저장 (history.log, .gitignore 제외 대상)
+├── README.md
+├── config/
+│   └── config.json            # API URL, 버전, 환경변수 이름, 기본 모델/파라미터 설정
+├── docs/
+│   ├── instruction.md         # 미션 요구사항 문서
+│   ├── max_tokens_test.md     # max_tokens 파라미터 테스트 결과
+│   └── temperature_test.md    # temperature 파라미터 테스트 결과
+├── src/
+│   ├── main.py                # CLI 진입점, 인자 파싱, commit/pr 흐름 제어, 실행 로그 로테이션
+│   ├── git_utils.py           # Git 명령 실행(status/diff/branch/log) 및 --safe-mode 민감정보 마스킹
+│   └── llm_client.py          # Anthropic Messages 호환 REST API 호출, 프롬프트 구성, 출력 후처리
+└── log/                       # 실행 이력 자동 저장 (history.log, .gitignore 제외 대상)
 ```
 
 ---
@@ -45,7 +52,7 @@ echo 'export PY_GIT_WRAPPER="YOUR_API_KEY"' >> ~/.zshrc
 source ~/.zshrc
 ```
 
-> 기본 설정(`api_url`, `anthropic_version`, `env_api_key_name`, `default_model`, `default_max_tokens`, `default_temperature`)은 `config.json`에서 변경할 수 있습니다.
+> 기본 설정(`api_url`, `anthropic_version`, `env_api_key_name`, `default_model`, `default_max_tokens`, `default_temperature`)은 `config/config.json`에서 변경할 수 있습니다.
 
 ---
 
@@ -55,46 +62,46 @@ source ~/.zshrc
 
 ```bash
 # 현재 작업 디렉토리 변경 사항으로 커밋 메시지 생성
-python3 main.py commit
+python3 src/main.py commit
 
 # 현재 작업 디렉토리 변경 사항으로 PR 제목/본문 초안 생성
-python3 main.py pr
+python3 src/main.py pr
 
 # 최근 N개 커밋 범위(HEAD~N..HEAD)로 PR 초안 생성
-python3 main.py pr --commits 3
+python3 src/main.py pr --commits 3
 ```
 
 ### 주요 옵션 (`commit` / `pr` 공통)
 
-| 옵션 | 설명 | 기본값 (`config.json`) |
+| 옵션 | 설명 | 기본값 (`config/config.json`) |
 | --- | --- | --- |
 | `--safe-mode` | 전송 전 diff에서 API Key, 시크릿, 이메일을 마스킹 | `False` |
 | `--persona` | 커밋/PR 하단에 추가할 페르소나 섹션 (`ronaldo`, `joseon`) | `None` |
-| `--model` | 호출할 LLM 모델 ID. claude-haiku-4; claude-sonnet-4; claude-opus-4-8 | `claude-haiku-4` |
-| `--temperature` | 생성 다양성(온도) 값 | `0.2` |
+| `--model` | 호출할 LLM 모델 ID (`claude-haiku-4`, `claude-sonnet-4`, `claude-opus-4-8`; 페르소나 사용 시 자동 `claude-opus-4-8`) | `claude-haiku-4` |
+| `--temperature` | 생성 다양성(온도) 값 (페르소나 사용 시 자동 `1.0`) | `0.1` |
 | `--max-tokens` | 최대 출력 토큰 수 (페르소나 사용 시 자동 `2048`) | `1024` |
 | `-h`, `--help` | 명령어 및 옵션 도움말 출력 | - |
 
 ### 옵션 조합 예시
 
 ```bash
-python3 main.py commit --safe-mode --temperature 0.1
-python3 main.py pr --commits 2 --safe-mode --max-tokens 1024
+python3 src/main.py commit --safe-mode --temperature 0.1
+python3 src/main.py pr --commits 2 --safe-mode --max-tokens 1024
 ```
 
 ### 페르소나 / 시연용 명령어
 
 ```bash
 git reset --soft HEAD~1
-python3 main.py commit --persona ronaldo
-python3 main.py commit --persona joseon
+python3 src/main.py commit --persona ronaldo
+python3 src/main.py commit --persona joseon
 ```
 
 ---
 
 ## 5. 출력 예시
 
-### 커밋 메시지 생성 (`python3 main.py commit --safe-mode`)
+### 커밋 메시지 생성 (`python3 src/main.py commit --safe-mode`)
 
 ```text
 [INFO] Git status 수집 완료: 1개 파일 변경 감지
@@ -114,7 +121,7 @@ feat: AI 기반 Git 커밋 메시지 자동 생성 기능 구현
 [INFO] 실행 로그 저장 완료: log/history.log
 ```
 
-### PR 초안 생성 (`python3 main.py pr --safe-mode`)
+### PR 초안 생성 (`python3 src/main.py pr --safe-mode`)
 
 ```text
 [INFO] 현재 브랜치: main
@@ -138,8 +145,8 @@ refactor: Git 유틸리티와 LLM 클라이언트 모듈 분리 및 서브커맨
 - main.py: commit / pr 서브커맨드 구조 및 --safe-mode, --commits 옵션 지원
 
 ## How to Test
-- python3 main.py commit --safe-mode 실행 후 커밋 메시지 형식 확인
-- python3 main.py pr --safe-mode 실행 후 Why / What / How to Test 섹션 확인
+- python3 src/main.py commit --safe-mode 실행 후 커밋 메시지 형식 확인
+- python3 src/main.py pr --safe-mode 실행 후 Why / What / How to Test 섹션 확인
 ---------------
 [INFO] 실행 로그 저장 완료: log/history.log
 ```
@@ -171,7 +178,7 @@ refactor: Git 유틸리티와 LLM 클라이언트 모듈 분리 및 서브커맨
 
 ### macOS에서 `SSL: CERTIFICATE_VERIFY_FAILED` 오류 발생 시
 
-- **증상**: `python3 main.py` 실행 시 `[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate` 오류 발생
+- **증상**: `python3 src/main.py` 실행 시 `[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate` 오류 발생
 - **원인**: python.org 공식 인스톨러로 macOS에 Python을 설치한 경우, 기본 루트 SSL 인증서(`cert.pem`)가 설치되어 있지 않아 HTTPS 요청 검증에 실패함
 - **해결**: 아래 명령어로 Python 루트 인증서를 설치 (설치된 Python 버전에 맞게 경로 조정)
 
